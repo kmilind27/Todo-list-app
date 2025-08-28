@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>To-Do List</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+        /* Custom styles for the notification message box */
+        #notification-message {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background-color: #10B981; /* Green 600 */
+            color: white;
+            padding: 1rem;
+            border-radius: 0.75rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            z-index: 1000;
+            transition: transform 0.3s ease-in-out, opacity 0.3s ease-in-out;
+            opacity: 0;
+            transform: translateY(-20px);
+        }
+        #notification-message.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+    <div class="bg-white p-6 rounded-2xl shadow-xl w-full max-w-md">
+        <!-- Main title -->
+        <h1 class="text-3xl font-bold text-center text-gray-800 mb-6">To-Do List</h1>
+
+        <!-- Input fields and Add button -->
+        <div class="flex flex-col space-y-4 mb-6">
+            <input type="text" id="taskInput" placeholder="Add a new task..." class="w-full p-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all duration-200">
+            <input type="date" id="dateInput" class="w-full p-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all duration-200">
+            <input type="time" id="timeInput" class="w-full p-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all duration-200">
+            <button id="addTaskBtn" class="bg-blue-600 text-white p-3 rounded-xl shadow-lg hover:bg-blue-700 transition-all duration-200 transform hover:scale-105 active:scale-95">Add Task</button>
+        </div>
+
+        <!-- Notification Permission button and message -->
+        <div id="permissionContainer" class="mb-6 text-center">
+            <button id="requestPermissionBtn" class="text-xs text-blue-500 hover:text-blue-700 transition-colors duration-200 focus:outline-none">
+                Enable Notifications
+            </button>
+            <p id="permissionStatus" class="mt-2 text-sm text-gray-500"></p>
+        </div>
+
+        <!-- Task list container -->
+        <ul id="taskList" class="space-y-3">
+            <!-- Tasks will be dynamically added here -->
+        </ul>
+                
+        <!-- Message box for user feedback -->
+        <div id="messageBox" class="mt-4 p-3 bg-blue-100 text-blue-700 rounded-xl hidden"></div>
+    </div>
+    
+    <!-- Custom notification message box -->
+    <div id="notification-message"></div>
+
+    <script>
+        // Array to store the to-do list items.
+        // The data will be loaded from and saved to localStorage.
+        let todoList = [];
+
+        // Get DOM elements
+        const taskInput = document.getElementById('taskInput');
+        const dateInput = document.getElementById('dateInput');
+        const timeInput = document.getElementById('timeInput');
+        const addTaskBtn = document.getElementById('addTaskBtn');
+        const taskList = document.getElementById('taskList');
+        const messageBox = document.getElementById('messageBox');
+        const permissionContainer = document.getElementById('permissionContainer');
+        const requestPermissionBtn = document.getElementById('requestPermissionBtn');
+        const permissionStatus = document.getElementById('permissionStatus');
+        const notificationMessage = document.getElementById('notification-message');
+
+        // Audio object for the notification sound
+        const notificationSound = new Audio('https://placeholder.com/path/to/your-sound.mp3');
+
+        const STORAGE_KEY = 'todoListWithReminders';
+
+        // Function to load the to-do list from localStorage
+        function loadTodoList() {
+            try {
+                const storedList = localStorage.getItem(STORAGE_KEY);
+                if (storedList) {
+                    todoList = JSON.parse(storedList);
+                }
+            } catch (error) {
+                console.error('Failed to load to-do list from localStorage:', error);
+            }
+        }
+
+        // Function to save the to-do list to localStorage
+        function saveTodoList() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(todoList));
+            } catch (error) {
+                console.error('Failed to save to-do list to localStorage:', error);
+            }
+        }
+
+        // Function to check for due reminders and show notifications
+        function checkAndShowReminders() {
+            const now = new Date();
+            todoList.forEach((item, index) => {
+                if (item.date && item.time && !item.completed && !item.reminded) {
+                    const reminderTime = new Date(item.date + 'T' + item.time);
+                    if (reminderTime <= now) {
+                        // Mark the task as reminded to avoid multiple notifications
+                        todoList[index].reminded = true;
+                        saveTodoList();
+
+                        if (Notification.permission === 'granted') {
+                            // Play the notification sound
+                            notificationSound.play();
+                            
+                            new Notification('To-Do Reminder', {
+                                body: item.task,
+                                icon: 'https://placehold.co/64x64/000000/FFFFFF?text=✔️'
+                            });
+                        }
+                    }
+                }
+            });
+        }
+        
+        /**
+         * Requests permission from the user to display notifications.
+         */
+        function requestNotificationPermission() {
+            if ('Notification' in window) {
+                Notification.requestPermission().then(permission => {
+                    if (permission === 'granted') {
+                        showMessage('Notification permission granted!', 'success');
+                        updatePermissionStatus(permission);
+                    } else if (permission === 'denied') {
+                        showMessage('Notification permission denied. You will not receive reminders.', 'error');
+                        updatePermissionStatus(permission);
+                    } else {
+                        showMessage('Notification permission not granted. Reminders are disabled.', 'info');
+                        updatePermissionStatus(permission);
+                    }
+                });
+            } else {
+                showMessage('Your browser does not support notifications.', 'error');
+                updatePermissionStatus('unsupported');
+            }
+        }
+
+        /**
+         * Updates the UI to reflect the current notification permission status.
+         * @param {string} permission - The current permission status ('granted', 'denied', 'default').
+         */
+        function updatePermissionStatus(permission) {
+            if (permission === 'granted') {
+                permissionContainer.style.display = 'none';
+            } else if (permission === 'denied') {
+                requestPermissionBtn.style.display = 'none';
+                permissionStatus.textContent = 'Notifications are blocked. You can re-enable them in your browser settings.';
+                permissionStatus.className = 'mt-2 text-sm text-red-500';
+            } else if (permission === 'default') {
+                permissionStatus.textContent = 'Click "Enable Notifications" to receive reminders.';
+                permissionStatus.className = 'mt-2 text-sm text-blue-500';
+            } else if (permission === 'unsupported') {
+                permissionStatus.textContent = 'Notifications are not supported by your browser.';
+                permissionStatus.className = 'mt-2 text-sm text-red-500';
+                requestPermissionBtn.style.display = 'none';
+            }
+        }
+
+        /**
+         * Renders the to-do list from the `todoList` array to the UI.
+         * Clears the current list and rebuilds it from scratch.
+         */
+        function renderTasks() {
+            taskList.innerHTML = ''; // Clear the list
+            if (todoList.length === 0) {
+                const emptyMessage = document.createElement('li');
+                emptyMessage.className = 'text-center text-gray-500 py-4';
+                emptyMessage.textContent = 'Your to-do list is empty.';
+                taskList.appendChild(emptyMessage);
+                return;
+            }
+
+            todoList.forEach((item, index) => {
+                const li = document.createElement('li');
+                li.className = `flex items-center justify-between p-4 rounded-xl shadow-sm transition-all duration-200
+                                ${item.completed ? 'bg-green-100' : 'bg-gray-100 hover:bg-gray-200'}`;
+                li.dataset.index = index;
+                
+                // Construct the reminder display string
+                let reminderText = '';
+                if (item.date && item.time) {
+                    const reminderDate = new Date(item.date);
+                    const formattedDate = reminderDate.toLocaleDateString('en-US', {
+                        month: 'short',
+                        day: 'numeric'
+                    });
+                    reminderText = `${formattedDate} at ${item.time}`;
+                } else if (item.date) {
+                     const reminderDate = new Date(item.date);
+                    const formattedDate = reminderDate.toLocaleDateString('en-US', {
+                        month: 'short',
+                        day: 'numeric'
+                    });
+                    reminderText = formattedDate;
+                } else if (item.time) {
+                    reminderText = `Today at ${item.time}`;
+                }
+
+                // Inner content for the list item
+                li.innerHTML = `
+                    <div class="flex items-center flex-grow cursor-pointer">
+                        <span class="w-5 h-5 flex items-center justify-center border-2 rounded-full mr-3 text-sm transition-all duration-200
+                                    ${item.completed ? 'border-green-500 bg-green-500 text-white' : 'border-gray-400 bg-white'}">
+                            ${item.completed ? '✓' : ''}
+                        </span>
+                        <div class="flex-grow">
+                            <span class="block font-medium text-gray-800 break-words ${item.completed ? 'line-through text-gray-500' : ''}">
+                                ${item.task}
+                            </span>
+                            ${reminderText ? `<span class="block text-sm text-gray-500 mt-1">${reminderText}</span>` : ''}
+                        </div>
+                    </div>
+                    <button class="delete-btn text-gray-400 hover:text-red-500 transition-colors duration-200 ml-2">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                        </svg>
+                    </button>
+                `;
+                taskList.appendChild(li);
+            });
+        }
+
+        /**
+         * Displays a temporary message to the user.
+         * @param {string} message - The message to display.
+         * @param {string} type - The type of message (e.g., 'success', 'error').
+         */
+        function showMessage(message, type = 'info') {
+            messageBox.textContent = message;
+            messageBox.style.display = 'block';
+            // Set colors based on message type
+            if (type === 'success') {
+                messageBox.className = 'mt-4 p-3 bg-green-100 text-green-700 rounded-xl';
+            } else if (type === 'error') {
+                messageBox.className = 'mt-4 p-3 bg-red-100 text-red-700 rounded-xl';
+            } else {
+                messageBox.className = 'mt-4 p-3 bg-blue-100 text-blue-700 rounded-xl';
+            }
+
+            setTimeout(() => {
+                messageBox.style.display = 'none';
+            }, 3000);
+        }
+
+        /**
+         * Adds a new task from the input fields to the list.
+         */
+        function addTask() {
+            const taskText = taskInput.value.trim();
+            const dateText = dateInput.value;
+            const timeText = timeInput.value;
+
+            if (taskText !== "") {
+                const newTask = { task: taskText, date: dateText, time: timeText, completed: false, reminded: false };
+                todoList.push(newTask);
+                saveTodoList();
+                taskInput.value = ''; // Clear the input
+                dateInput.value = ''; // Clear the date input
+                timeInput.value = ''; // Clear the time input
+                renderTasks();
+                showMessage(`Task "${taskText}" added!`, 'success');
+            } else {
+                showMessage("Please enter a task.", 'error');
+            }
+        }
+
+        // Event listener for the "Add Task" button
+        addTaskBtn.addEventListener('click', addTask);
+
+        // Event listener for the Enter key on the input field
+        taskInput.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter') {
+                addTask();
+            }
+        });
+
+        // Event listener for clicks on the task list itself (using event delegation)
+        taskList.addEventListener('click', (event) => {
+            const clickedElement = event.target;
+            const listItem = clickedElement.closest('li');
+            if (!listItem) return; // Exit if a list item wasn't clicked
+            const index = parseInt(listItem.dataset.index);
+
+            if (clickedElement.closest('.delete-btn')) {
+                const deletedTask = todoList.splice(index, 1)[0];
+                saveTodoList();
+                renderTasks();
+                showMessage(`Task "${deletedTask.task}" deleted.`, 'info');
+            }
+            else {
+                todoList[index].completed = !todoList[index].completed;
+                saveTodoList();
+                renderTasks();
+                showMessage(`Task "${todoList[index].task}" is now ${todoList[index].completed ? 'complete' : 'incomplete'}.`, 'info');
+            }
+        });
+
+        // Event listener for the "Enable Notifications" button
+        requestPermissionBtn.addEventListener('click', requestNotificationPermission);
+        
+        // Initial check for notification permission and update the UI
+        window.onload = () => {
+            loadTodoList();
+            checkAndShowReminders();
+            updatePermissionStatus(Notification.permission);
+            renderTasks();
+        };
+
+        // Check for reminders every minute to catch overdue tasks
+        setInterval(() => {
+            checkAndShowReminders();
+        }, 60000);
+
+    </script>
+</body>
+</html>
